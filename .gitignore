@@ -1,0 +1,15 @@
+﻿__pycache__/
+*.py[cod]
+nacos-data/
+*.log
+*.pid
+run*.log
+run*.pid
+.playwright-cli/
+dashboard-preview.png
+dashboard.log
+dashboard.err.log
+feishu.local.json
+llm.local.json
+.env
+*.backup-*.docx

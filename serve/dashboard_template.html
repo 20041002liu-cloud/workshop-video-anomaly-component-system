@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>车间视频监测异常行为分析系统</title>
+<link rel="icon" href="data:,">
+<script src="/static/echarts.min.js"></script>
+<style>
+/* TACTICAL_GLASS_COCKPIT; radarChart was replaced by risk summary cards. */
+:root{
+  --bg:#eef4f8;
+  --panel:rgba(255,255,255,.88);
+  --panel-strong:#ffffff;
+  --line:#d7e3ed;
+  --line-strong:#b8cee0;
+  --text:#142335;
+  --muted:#65768a;
+  --blue:#176fd3;
+  --cyan:#00a6c8;
+  --green:#18a058;
+  --amber:#d9901a;
+  --red:#d64550;
+}
+*{box-sizing:border-box}
+body{
+  margin:0;
+  min-height:100vh;
+  overflow:hidden;
+  color:var(--text);
+  font-family:"Microsoft YaHei","Segoe UI","Bahnschrift",sans-serif;
+  background:var(--bg);
+}
+.neon-grid{
+  position:fixed;
+  inset:0;
+  z-index:-2;
+  background:
+    radial-gradient(circle at 18% 8%,rgba(0,166,200,.18),transparent 28%),
+    radial-gradient(circle at 84% 14%,rgba(23,111,211,.12),transparent 24%),
+    linear-gradient(135deg,#f7fbff 0,#eef4f8 48%,#e8f1f7 100%);
+}
+.neon-grid:after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background-image:
+    linear-gradient(rgba(20,35,53,.045) 1px,transparent 1px),
+    linear-gradient(90deg,rgba(20,35,53,.045) 1px,transparent 1px);
+  background-size:40px 40px;
+}
+.cockpit{
+  height:100vh;
+  padding:12px;
+  display:grid;
+  grid-template-rows:56px minmax(0,1fr) 178px;
+  gap:10px;
+}
+.topbar,.glass{
+  border:1px solid var(--line);
+  background:var(--panel);
+  box-shadow:0 18px 44px rgba(42,74,105,.1),inset 0 1px 0 rgba(255,255,255,.75);
+  backdrop-filter:blur(16px);
+}
+.topbar{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:12px 18px;
+  border-radius:18px;
+}
+.brand{display:flex;align-items:center;gap:14px}
+.mark{
+  width:44px;
+  height:44px;
+  border-radius:14px;
+  display:grid;
+  place-items:center;
+  color:#fff;
+  font-weight:800;
+  background:linear-gradient(145deg,var(--blue),var(--cyan));
+  box-shadow:0 10px 24px rgba(23,111,211,.24);
+}
+.brand h1{margin:0;font-size:25px;letter-spacing:3px}
+.brand p{margin:4px 0 0;color:var(--muted);font-size:12px;letter-spacing:1px}
+.statusLine{display:flex;align-items:center;gap:12px}
+.pill{
+  padding:8px 13px;
+  border-radius:999px;
+  color:var(--blue);
+  background:#eaf3ff;
+  border:1px solid #cce1f7;
+  font-weight:700;
+  letter-spacing:1px;
+}
+.clock{font-size:19px;color:#0f5fb5;font-weight:800;min-width:206px;text-align:right}
+.main{
+  min-height:0;
+  display:grid;
+  grid-template-columns:230px minmax(560px,1fr) 320px;
+  gap:10px;
+}
+.stack{min-height:0;display:grid;gap:10px}
+.left{grid-template-rows:210px minmax(0,1fr)}
+.right{grid-template-rows:1fr 136px}
+.glass{
+  min-height:0;
+  padding:12px;
+  overflow:hidden;
+  border-radius:18px;
+}
+.glass h3{
+  margin:0 0 12px;
+  display:flex;
+  justify-content:space-between;
+  align-items:center;
+  color:#0f5fb5;
+  font-size:15px;
+  letter-spacing:1px;
+}
+.glass h3 span{color:var(--muted);font-size:11px;font-weight:500;letter-spacing:1.5px}
+.metricGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.metric{
+  min-height:56px;
+  padding:8px 10px;
+  border:1px solid #dce8f2;
+  border-radius:14px;
+  background:linear-gradient(180deg,#fff,#f6faff);
+}
+.metric span{display:block;color:var(--muted);font-size:11px}
+.metric b{display:block;margin-top:3px;font-size:21px;color:var(--text)}
+.metric em{font-style:normal;color:var(--blue);font-size:11px;font-weight:700}
+.eventList{height:calc(100% - 32px);overflow:auto;padding-right:4px}
+.event{
+  margin-bottom:9px;
+  padding:10px 12px;
+  border:1px solid #e2ebf3;
+  border-left:4px solid var(--blue);
+  border-radius:13px;
+  background:#fff;
+}
+.event.high{border-left-color:var(--red);background:#fff6f6}
+.event.mid{border-left-color:var(--amber);background:#fffaf0}
+.event time{display:block;color:var(--muted);font-size:11px}
+.event b{display:block;margin-top:4px;font-size:14px;color:var(--text)}
+.event p{margin:5px 0 0;color:#607083;font-size:12px;line-height:1.45}
+.tactical-stage{
+  display:grid;
+  grid-template-rows:26px minmax(0,1fr);
+  align-content:stretch;
+  padding:12px;
+}
+.videoBox{
+  position:relative;
+  min-height:0;
+  width:100%;
+  aspect-ratio:16 / 9;
+  max-height:100%;
+  align-self:stretch;
+  overflow:hidden;
+  display:grid;
+  place-items:center;
+  border:1px solid var(--line-strong);
+  border-radius:16px;
+  background:#0b1118;
+}
+#v{
+  width:100%;
+  height:100%;
+  object-fit:contain;
+  display:block;
+  background:#0b1118;
+}
+.empty{
+  position:absolute;
+  inset:0;
+  display:grid;
+  place-items:center;
+  color:#8ba0b5;
+  font-size:22px;
+  letter-spacing:3px;
+}
+.reticle{
+  position:absolute;
+  inset:16px;
+  border:1px solid rgba(255,255,255,.28);
+  pointer-events:none;
+}
+.reticle:before,.reticle:after{content:"";position:absolute;background:rgba(255,255,255,.2)}
+.reticle:before{left:50%;top:0;width:1px;height:100%}
+.reticle:after{top:50%;left:0;width:100%;height:1px}
+#seriesChart,#distChart{width:100%;height:100%}
+.riskPanel{display:grid;grid-template-rows:26px minmax(0,1fr)}
+.riskStrip{display:grid;gap:8px;align-content:start}
+.mini{
+  padding:10px 12px;
+  border:1px solid #dce8f2;
+  border-radius:12px;
+  background:#fff;
+}
+.mini span{display:block;color:var(--muted);font-size:11px}
+.mini b{display:block;margin-top:4px;font-size:18px;color:var(--text)}
+.deviceGrid{display:grid;grid-template-columns:repeat(2,1fr);gap:9px}
+.device{
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  padding:10px;
+  border:1px solid #dce8f2;
+  border-radius:13px;
+  background:#fff;
+  color:#28394c;
+  font-size:13px;
+}
+.dot{width:10px;height:10px;border-radius:50%;background:var(--green);box-shadow:0 0 12px rgba(24,160,88,.36)}
+.dot.warn{background:var(--amber);box-shadow:0 0 12px rgba(217,144,26,.34)}
+.dot.danger{background:var(--red);box-shadow:0 0 12px rgba(214,69,80,.34)}
+.bottom{min-height:0;display:grid;grid-template-columns:minmax(0,1.45fr) 300px;gap:10px}
+.bottom .glass{display:grid;grid-template-rows:26px minmax(0,1fr)}
+.bottom .glass h3{margin:0}
+.split{min-height:0;display:grid;grid-template-columns:1fr 280px;gap:10px;height:100%}
+.timeline{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.node{
+  padding:10px 8px;
+  border:1px solid #dce8f2;
+  border-radius:13px;
+  background:#fff;
+  text-align:center;
+  color:#4a5c70;
+  font-size:12px;
+}
+.node b{display:block;color:var(--blue);margin-bottom:3px;font-size:13px}
+/* ── 智能助手面板 (Risk RAG) ── */
+.astToggle{position:fixed;right:18px;bottom:24px;z-index:1000;width:50px;height:50px;border-radius:50%;background:linear-gradient(145deg,var(--blue),var(--cyan));border:none;color:#fff;font-size:20px;font-weight:700;cursor:pointer;box-shadow:0 10px 30px rgba(23,111,211,.30);transition:all .25s}.astToggle:hover{transform:scale(1.08)}.astToggle.on{right:390px}
+.astPanel{position:fixed;right:-400px;top:0;z-index:999;width:380px;height:100vh;padding:16px;display:flex;flex-direction:column;gap:10px;background:rgba(255,255,255,.98);border-left:1px solid var(--line);box-shadow:-10px 0 50px rgba(42,74,105,.15);backdrop-filter:blur(20px);transition:right .35s ease}.astPanel.open{right:0}
+.astPanel h3{font-size:15px;color:var(--blue);margin:0;padding-bottom:10px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;align-items:center}.astPanel h3 em{font-style:normal;color:var(--muted);font-size:10px;font-weight:500}
+.astClose{background:none;border:1px solid rgba(214,69,80,.3);color:var(--red);font-size:14px;cursor:pointer;padding:2px 9px;border-radius:6px}.astClose:hover{background:rgba(214,69,80,.08)}
+.quickQs{display:flex;flex-wrap:wrap;gap:5px}.quickQs button{padding:5px 11px;border-radius:7px;border:1px solid var(--line);background:var(--panel);color:var(--text);font-size:11px;cursor:pointer;transition:all .2s}.quickQs button:hover{background:#eaf3ff;border-color:var(--blue);color:var(--blue)}
+.astAnswer{flex:1;overflow-y:auto;padding:10px;border-radius:10px;background:#f6faff;border:1px solid var(--line);font-size:12px;line-height:1.75;white-space:pre-wrap;color:#28394c}.astAnswer .refs{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:10px;color:var(--muted)}
+.astInput{display:flex;gap:6px}.astInput input{flex:1;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:#fff;color:var(--text);font-size:12px;outline:none}.astInput input:focus{border-color:var(--blue)}.astInput button{padding:8px 15px;border-radius:8px;border:none;background:linear-gradient(145deg,var(--blue),var(--cyan));color:#fff;font-weight:700;font-size:12px;cursor:pointer}.astInput button:hover{opacity:.92}
+@media(max-width:1100px){
+  .astPanel{width:100vw;right:-100vw}
+  body{overflow:auto}
+  .cockpit{height:auto}
+  .main,.bottom{grid-template-columns:1fr}
+  .left,.right{grid-template-rows:auto}
+  .split{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body data-theme="TACTICAL_GLASS_COCKPIT">
+<div class="neon-grid"></div>
+<div class="cockpit">
+  <header class="topbar">
+    <div class="brand"><div class="mark">AI</div><div><h1>车间视频监测异常行为分析系统</h1><p>视频采集 / 行为识别 / 异常判定 / 报警可视化</p></div></div>
+    <div class="statusLine"><span class="pill" id="runState">系统运行中</span><span class="clock" id="clock">--</span></div>
+  </header>
+  <main class="main">
+    <aside class="stack left">
+      <section class="glass"><h3>核心指标 <span>Realtime KPI</span></h3><div class="metricGrid">
+        <div class="metric"><span>综合风险</span><b id="riskScore">--</b><em id="riskLevel">评估中</em></div>
+        <div class="metric"><span>今日告警</span><b id="todayAlerts">--</b><em>MySQL</em></div>
+        <div class="metric"><span>设备健康</span><b id="healthScore">--</b><em>综合评分</em></div>
+        <div class="metric"><span>噪声</span><b id="noise">--</b><em>dB</em></div>
+        <div class="metric"><span>湿度</span><b id="humidity">--</b><em>%RH</em></div>
+        <div class="metric"><span>烟感</span><b id="smoke">--</b><em>ppm</em></div>
+      </div></section>
+      <section class="glass"><h3>告警事件流 <span>Latest 20</span></h3><div class="eventList" id="al">加载中...</div></section>
+    </aside>
+    <section class="glass tactical-stage">
+      <h3>实时识别画面 <span>完整比例显示 / 0.5s 刷新</span></h3>
+      <div class="videoBox"><img id="v" src=""><div class="empty" id="empty">等待监控画面</div><div class="reticle"></div></div>
+    </section>
+    <aside class="stack right">
+      <section class="glass riskPanel"><h3>当前风险摘要 <span>Risk Summary</span></h3><div class="riskStrip"><div class="mini"><span>最新异常</span><b id="latestType">--</b></div><div class="mini"><span>严重等级 / 传感器</span><b><span id="latestSeverity">--</span> / <span id="sensorCount">--</span></b></div><div class="mini"><span>人数 / 运动 / 温度</span><b id="sceneBrief">--</b></div><div class="mini"><span>噪声 / 湿度 / 烟感</span><b id="sensorBrief">--</b></div><div class="mini"><span>最近刷新</span><b id="lastTs">--</b></div></div></section>
+      <section class="glass"><h3>PLC 执行链路 <span>Actuator State</span></h3><div class="deviceGrid">
+        <div class="device"><span>红色报警灯</span><i class="dot" id="sr"></i></div><div class="device"><span>黄色预警灯</span><i class="dot" id="sy"></i></div>
+        <div class="device"><span>绿色通行灯</span><i class="dot" id="sg"></i></div><div class="device"><span>蜂鸣器</span><i class="dot" id="sbz"></i></div>
+        <div class="device"><span>电机联锁</span><i class="dot" id="sm"></i></div><div class="device"><span>水泵联动</span><i class="dot" id="sp"></i></div>
+      </div></section>
+    </aside>
+  </main>
+  <section class="bottom">
+    <section class="glass"><h3>传感器连续趋势 <span>Noise / Temp / Humidity / Smoke</span></h3><div class="split"><div id="seriesChart"></div><div id="distChart"></div></div></section>
+    <section class="glass"><h3>组件调用链 <span>One-shot platform flow</span></h3><div class="timeline">
+      <div class="node"><b>01</b>采集</div><div class="node"><b>02</b>预处理</div><div class="node"><b>03</b>姿态</div><div class="node"><b>04</b>运动</div>
+      <div class="node"><b>05</b>PLC读取</div><div class="node"><b>06</b>异常判断</div><div class="node"><b>07</b>日志</div><div class="node"><b>08</b>执行</div>
+    </div></section>
+  </section>
+</div>
+<button class="astToggle" id="astBtn" onclick="toggleAssistant()" title="智能安全助手">?</button>
+<aside class="astPanel" id="astPanel">
+  <h3>智能安全助手 <em>Risk RAG</em><button class="astClose" onclick="toggleAssistant()">✕</button></h3>
+  <div class="quickQs">
+    <button data-q="当前为什么报警？">为什么报警？</button>
+    <button data-q="这个异常应该怎么处理？">怎么处置？</button>
+    <button data-q="PLC执行了什么动作？">PLC动作</button>
+    <button data-q="最近有没有类似异常？">历史类似</button>
+    <button data-q="当前传感器数值是否危险？">传感器状态</button>
+  </div>
+  <div class="astAnswer" id="astAnswer">你好，我是智能安全助手。请选择快捷问题或输入你的问题，我将基于当前风险上下文和知识库为你提供分析。</div>
+  <div class="astInput">
+    <input id="astQ" placeholder="输入你的问题" onkeydown="if(event.key==='Enter')doAsk()">
+    <button onclick="doAsk()">提问</button>
+  </div>
+</aside>
+<script>
+const $=id=>document.getElementById(id);
+const seriesChart=echarts.init($('seriesChart')), distChart=echarts.init($('distChart'));
+function tick(){ $('clock').textContent=new Date().toLocaleString('zh-CN',{hour12:false}); } setInterval(tick,1000); tick();
+function sevClass(sev){return sev==='极高'||sev==='高'?'danger':(sev==='中'?'warn':'')}
+function setDots(sev){const cls=sevClass(sev);['sr','sy','sg','sbz','sm','sp'].forEach(id=>$(id).className='dot');if(cls==='danger'){['sr','sbz','sm'].forEach(id=>$(id).className='dot danger')}else if(cls==='warn'){['sy','sbz'].forEach(id=>$(id).className='dot warn')}else{$('sg').className='dot'}}
+function renderSeries(d){seriesChart.setOption({color:['#00a6c8','#d64550','#18a058','#d9901a'],tooltip:{trigger:'axis',backgroundColor:'rgba(255,255,255,.95)',borderColor:'#d7e3ed',textStyle:{color:'#142335'}},legend:{top:0,itemWidth:10,itemHeight:8,textStyle:{color:'#65768a',fontSize:10},data:['噪声(dB)','温度(°C)','湿度(%RH)','烟感(ppm)']},grid:{left:38,right:10,top:26,bottom:14},xAxis:{type:'category',data:d.times,axisLabel:{show:false},axisLine:{lineStyle:{color:'#c9d9e6'}}},yAxis:{type:'value',axisLabel:{color:'#65768a',fontSize:10},splitLine:{lineStyle:{color:'#e6eef5'}}},series:[{name:'噪声(dB)',type:'line',smooth:true,symbol:'none',data:d.noise,lineStyle:{width:2},areaStyle:{color:'rgba(0,166,200,.08)'}},{name:'温度(°C)',type:'line',smooth:true,symbol:'none',data:d.temp,lineStyle:{width:2}},{name:'湿度(%RH)',type:'line',smooth:true,symbol:'none',data:d.humidity,lineStyle:{width:2}},{name:'烟感(ppm)',type:'line',smooth:true,symbol:'none',data:d.smoke,lineStyle:{width:2}}]})}
+function renderDist(alerts){const m={};alerts.forEach(a=>m[a.anomaly_type]=(m[a.anomaly_type]||0)+1);const data=Object.keys(m).map(k=>({name:k,value:m[k]}));distChart.setOption({color:['#176fd3','#18a058','#d9901a','#d64550','#00a6c8'],tooltip:{trigger:'item'},legend:{orient:'vertical',right:0,top:'middle',itemWidth:9,itemHeight:9,textStyle:{color:'#65768a',fontSize:9},formatter:n=>n.length>6?n.slice(0,6)+'...':n},series:[{type:'pie',radius:['50%','78%'],center:['36%','50%'],label:{show:false},labelLine:{show:false},itemStyle:{borderColor:'#fff',borderWidth:2},data:data.length?data:[{name:'暂无事件',value:1,itemStyle:{color:'#dbe7f1'}}]}]})}
+function renderEvents(alerts){const sevCls={'极高':'high','高':'high','中':'mid','低':''};$('al').innerHTML=alerts.length?alerts.map(a=>`<div class="event ${sevCls[a.severity]||''}"><time>${a.created_at}</time><b>${a.anomaly_type} / ${a.severity}</b><p>${a.detail||''}</p></div>`).join(''):'<div class="event"><b>暂无异常</b><p>系统正在持续监控。</p></div>'}
+function refreshFrame(){fetch('/api/latest-frame').then(r=>r.json()).then(d=>{if(d.url){$('v').src=d.url+'?t='+Date.now();$('empty').style.display='none'}}).catch(()=>{})}
+function refreshOverview(){fetch('/api/overview').then(r=>r.json()).then(d=>{$('riskScore').textContent=d.risk_score;$('riskLevel').textContent=d.risk_level;$('todayAlerts').textContent=d.today_alerts;$('humidity').textContent=d.humidity;$('noise').textContent=d.noise;$('smoke').textContent=d.smoke;$('healthScore').textContent=d.health_score;$('latestType').textContent=d.latest_type;$('latestSeverity').textContent=d.latest_severity;$('sensorCount').textContent=d.sensor_count;$('sceneBrief').textContent=d.person_count+'人 / '+d.motion_level+' / '+d.temperature+'°C';$('sensorBrief').textContent=d.noise+'dB / '+d.humidity+'% / '+d.smoke+'ppm';$('lastTs').textContent=d.last_ts;setDots(d.latest_severity)}).catch(()=>{})}
+function refreshAlerts(){fetch('/api/alerts?limit=20').then(r=>r.json()).then(d=>{renderEvents(d.alerts||[]);renderDist(d.alerts||[])}).catch(()=>{})}
+function refreshSeries(){fetch('/api/sensor-series?limit=60').then(r=>r.json()).then(renderSeries).catch(()=>{})}
+setInterval(refreshFrame,500);setInterval(refreshOverview,2000);setInterval(refreshAlerts,2000);setInterval(refreshSeries,3000);refreshFrame();refreshOverview();refreshAlerts();refreshSeries();window.addEventListener('resize',()=>{seriesChart.resize();distChart.resize()});
+function toggleAssistant(){const p=$('astPanel'),b=$('astBtn');const o=p.classList.toggle('open');b.classList.toggle('on',o);b.textContent=o?'×':'?'}
+function doAsk(){const q=$('astQ').value.trim();if(q){askAssistant(q);$('astQ').value=''}}
+function renderAssistantAnswer(d){const box=$('astAnswer');box.textContent='';const answer=document.createElement('div');answer.textContent=d.answer||'暂无回答';box.appendChild(answer);const refs=document.createElement('div');refs.className='refs';refs.textContent='引用：'+(d.citations||[]).join('、')+' | 同类报警：'+(d.related_alerts||0)+'次';box.appendChild(refs)}
+function askAssistant(q){$('astAnswer').textContent='正在分析风险上下文...';fetch('/api/assistant/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({question:q})}).then(r=>r.json()).then(renderAssistantAnswer).catch(()=>{$('astAnswer').textContent='助手接口暂时不可用，请检查服务状态。'})}
+document.querySelectorAll('.quickQs button').forEach(b=>b.addEventListener('click',()=>askAssistant(b.dataset.q)));
+</script>
+</body>
+</html>
