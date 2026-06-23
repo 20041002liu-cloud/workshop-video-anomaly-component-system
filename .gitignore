@@ -13,3 +13,4 @@ feishu.local.json
 llm.local.json
 .env
 *.backup-*.docx
+.pytest_cache/
